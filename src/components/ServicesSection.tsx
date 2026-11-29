@@ -2,9 +2,9 @@ import { Link } from "react-router-dom";
 import * as Icons from "lucide-react";
 import { ArrowRight } from "lucide-react";
 import { useLanguage } from "@/contexts/LanguageContext";
-import { services } from "@/data/services";
+import { services as defaultServices, type ServiceInfo } from "@/data/services";
 
-const ServicesSection = () => {
+const ServicesSection = ({ items = defaultServices }: { items?: ServiceInfo[] }) => {
   const { lang, t } = useLanguage();
 
   return (
@@ -15,7 +15,7 @@ const ServicesSection = () => {
           <p className="text-muted-foreground text-lg max-w-2xl mx-auto">{t("services.subtitle")}</p>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-5">
-          {services.map((s) => {
+          {items.map((s) => {
             const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[s.icon] ?? Icons.Smile;
             return (
               <Link

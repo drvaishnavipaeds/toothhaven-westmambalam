@@ -12,13 +12,23 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import Logo from "@/components/Logo";
+import { usePublicWebsiteContent } from "@/hooks/usePublicWebsiteContent";
 
+const builtInNavigation: Record<string, { translationKey: string; href: string }> = {
+  home: { translationKey: "nav.home", href: "#home" },
+  services: { translationKey: "nav.services", href: "#services" },
+  about: { translationKey: "nav.about", href: "#about" },
+  "home-visit": { translationKey: "nav.homeVisit", href: "#home-visit" },
+  testimonials: { translationKey: "nav.testimonials", href: "#testimonials" },
+  contact: { translationKey: "nav.contact", href: "#contact" },
+};
 
 const Navbar = () => {
   const { lang, setLang, t } = useLanguage();
   const location = useLocation();
+  const { data } = usePublicWebsiteContent();
   const isHome = location.pathname === "/";
-  const hrefFor = (anchor: string) => (isHome ? anchor : `/${anchor}`);
+  const hrefFor = (href: string) => (href.startsWith("#") && !isHome ? `/${href}` : href);
   const [isOpen, setIsOpen] = useState(false);
   const [patientIn, setPatientIn] = useState(false);
   const [adminIn, setAdminIn] = useState(false);
@@ -33,14 +43,26 @@ const Navbar = () => {
   }, [location.pathname]);
   const signedIn = patientIn || adminIn;
 
-  const navItems = [
-    { key: "nav.home", href: "#home" },
-    { key: "nav.services", href: "#services" },
-    { key: "nav.about", href: "#about" },
-    { key: "nav.homeVisit", href: "#home-visit" },
-    { key: "nav.testimonials", href: "#testimonials" },
-    { key: "nav.contact", href: "#contact" },
-  ];
+  const sectionItems = data.homepage.section_order.flatMap((key) => {
+    if (key === "appointment" || data.homepage.hidden_sections.includes(key)) return [];
+    const builtIn = builtInNavigation[key];
+    if (builtIn) return [{ id: `section-${key}`, label: t(builtIn.translationKey), href: builtIn.href }];
+    const section = data.sections.find((item) => item.section_key === key);
+    if (!section?.show_in_menu) return [];
+    return [{
+      id: `section-${key}`,
+      label: lang === "ta" && section.title_ta ? section.title_ta : section.title_en,
+      href: `#${section.section_key}`,
+    }];
+  });
+  const pageItems = data.pages.filter((page) => page.show_in_menu).map((page) => ({
+    id: `page-${page.id}`,
+    label: lang === "ta" && page.title_ta ? page.title_ta : page.title_en,
+    href: `/pages/${page.slug}`,
+  }));
+  const navItems = [...sectionItems, ...pageItems];
+  const desktopItems = navItems.slice(0, 6);
+  const moreItems = navItems.slice(6);
 
   return (
     <nav className="fixed top-0 left-0 right-0 z-50 bg-background/95 backdrop-blur-md border-b border-border shadow-sm">
@@ -49,17 +71,22 @@ const Navbar = () => {
           <Logo tone="teal" size="sm" />
         </Link>
 
-
-        <div className="hidden lg:flex items-center gap-6">
-          {navItems.map((item) => (
-            <a
-              key={item.key}
-              href={hrefFor(item.href)}
-              className="text-sm font-medium text-foreground/80 hover:text-primary transition-colors"
-            >
-              {t(item.key)}
+        <div className="hidden lg:flex items-center gap-5">
+          {desktopItems.map((item) => (
+            <a key={item.id} href={hrefFor(item.href)} className="text-sm font-medium text-foreground/80 hover:text-primary transition-colors">
+              {item.label}
             </a>
           ))}
+          {moreItems.length > 0 && (
+            <DropdownMenu>
+              <DropdownMenuTrigger className="inline-flex items-center gap-1 text-sm font-medium text-foreground/80 hover:text-primary">
+                More <ChevronDown className="h-3.5 w-3.5" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="bg-background z-50">
+                {moreItems.map((item) => <DropdownMenuItem key={item.id} asChild><a href={hrefFor(item.href)}>{item.label}</a></DropdownMenuItem>)}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
         </div>
 
         <div className="flex items-center gap-3">
@@ -69,7 +96,6 @@ const Navbar = () => {
           >
             {lang === "en" ? "தமிழ்" : "English"}
           </button>
-
 
           <DropdownMenu>
             <DropdownMenuTrigger className="hidden md:inline-flex items-center gap-2 border border-primary text-primary px-4 py-2 rounded-lg text-sm font-semibold hover:bg-primary hover:text-primary-foreground transition-colors">
@@ -103,25 +129,22 @@ const Navbar = () => {
             {t("nav.bookAppointment")}
           </a>
 
-          <button
-            onClick={() => setIsOpen(!isOpen)}
-            className="lg:hidden p-2 text-foreground"
-          >
+          <button onClick={() => setIsOpen(!isOpen)} className="lg:hidden p-2 text-foreground" aria-label={isOpen ? "Close menu" : "Open menu"}>
             {isOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
           </button>
         </div>
       </div>
 
       {isOpen && (
-        <div className="lg:hidden bg-background border-b border-border px-4 pb-4">
+        <div className="max-h-[calc(100vh-4rem)] overflow-y-auto lg:hidden bg-background border-b border-border px-4 pb-4">
           {navItems.map((item) => (
             <a
-              key={item.key}
+              key={item.id}
               href={hrefFor(item.href)}
               onClick={() => setIsOpen(false)}
               className="block py-2 text-sm font-medium text-foreground/80 hover:text-primary transition-colors"
             >
-              {t(item.key)}
+              {item.label}
             </a>
           ))}
           <Link

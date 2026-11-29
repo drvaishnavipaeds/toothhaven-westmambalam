@@ -7,7 +7,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { useMediaUpload } from "@/hooks/useMediaUpload";
-import { services } from "@/data/services";
+import { usePublicWebsiteContent } from "@/hooks/usePublicWebsiteContent";
 import type { ClinicVideo } from "@/components/ClinicVideoPlayer";
 
 // clinic_videos is created by migration; cast keeps typecheck green before types regenerate.
@@ -35,6 +35,8 @@ const empty = {
 };
 
 const VideosManager = () => {
+  const { data: websiteContent } = usePublicWebsiteContent();
+  const services = websiteContent.services;
   const [items, setItems] = useState<ClinicVideo[]>([]);
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState<ClinicVideo | null>(null);

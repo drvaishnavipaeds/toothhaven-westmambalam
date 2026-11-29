@@ -6,6 +6,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { AdminAuthProvider } from "@/contexts/AdminAuthContext";
 import Index from "./pages/Index.tsx";
 import ServiceDetail from "./pages/ServiceDetail.tsx";
+import WebsitePage from "./pages/WebsitePage.tsx";
 import NotFound from "./pages/NotFound.tsx";
 import PatientPortal from "./pages/PatientPortal.tsx";
 import AdminLogin from "./pages/AdminLogin.tsx";
@@ -27,6 +28,7 @@ const App = () => (
           <Routes>
             <Route path="/" element={<Index />} />
             <Route path="/services/:slug" element={<ServiceDetail />} />
+            <Route path="/pages/:slug" element={<WebsitePage />} />
             <Route path="/patient-portal" element={<PatientPortal />} />
             <Route path="/admin" element={<AdminLogin />} />
             <Route path="/admin/dashboard" element={<AdminDashboard />} />
