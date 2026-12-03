@@ -2,6 +2,7 @@ import * as React from 'npm:react@18.3.1'
 import { renderAsync } from 'npm:@react-email/components@0.0.22'
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors'
+import { bearerToken, verifiedStaffEmail } from '../_shared/staff-auth.ts'
 import { TEMPLATES } from '../_shared/transactional-email-templates/registry.ts'
 
 // Configuration baked in at scaffold time — do NOT change these manually.
@@ -54,6 +55,20 @@ Deno.serve(async (req) => {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       }
     )
+  }
+
+  // Only the backend (service key) or signed-in clinic staff may send transactional email,
+  // so outsiders cannot choose recipients or probe the suppression list.
+  {
+    const authClient = createClient(supabaseUrl, supabaseServiceKey)
+    const token = bearerToken(req)
+    const allowed = (token && token === supabaseServiceKey) || Boolean(await verifiedStaffEmail(authClient, req))
+    if (!allowed) {
+      return new Response(JSON.stringify({ error: 'Forbidden' }), {
+        status: 403,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      })
+    }
   }
 
   // Parse request body

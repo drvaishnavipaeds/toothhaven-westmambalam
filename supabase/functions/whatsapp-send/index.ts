@@ -1,3 +1,4 @@
+import { escapeLikePattern } from "../_shared/staff-auth.ts";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { z } from "npm:zod@3";
@@ -5,6 +6,7 @@ import {
   findPatientId,
   isConfigured,
   isWindowOpen,
+  isKnownContact,
   listApprovedTemplates,
   logMessage,
   sendTemplate,
@@ -35,7 +37,7 @@ Deno.serve(async (req) => {
     const { data: userRes } = await admin.auth.getUser(token);
     const email = userRes?.user?.email?.toLowerCase();
     if (!email) return json({ error: "Not authenticated" }, 401);
-    const { data: staffRow } = await admin.from("admin_phones").select("id").ilike("email", email).maybeSingle();
+    const { data: staffRow } = await admin.from("admin_phones").select("id").ilike("email", escapeLikePattern(email.toLowerCase())).maybeSingle();
     if (!staffRow) return json({ error: "Not authorized" }, 403);
 
     const raw = await req.json().catch(() => ({}));
@@ -50,6 +52,10 @@ Deno.serve(async (req) => {
     if (!parsed.success) return json({ error: parsed.error.flatten().fieldErrors }, 400);
     const { phone, message, templateName, templateLanguage, variables } = parsed.data;
 
+    // Staff may only message registered patients or people who have contacted the clinic.
+    if (!await isKnownContact(admin, phone)) {
+      return json({ error: "This number is not a registered patient and has not messaged the clinic." }, 403);
+    }
     const windowOpen = await isWindowOpen(admin, phone);
     const useTemplate = Boolean(templateName) || !windowOpen;
 

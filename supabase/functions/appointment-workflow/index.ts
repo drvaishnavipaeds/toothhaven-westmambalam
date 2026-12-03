@@ -1,3 +1,4 @@
+import { escapeLikePattern } from "../_shared/staff-auth.ts";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { z } from "npm:zod@3";
@@ -53,7 +54,7 @@ async function isStaff(req: Request) {
   if (!token) return false;
   const { data } = await admin.auth.getUser(token); const email = data.user?.email;
   if (!email) return false;
-  const { data: row } = await admin.from("admin_phones").select("id").ilike("email", email).maybeSingle();
+  const { data: row } = await admin.from("admin_phones").select("id").ilike("email", escapeLikePattern(email.toLowerCase())).maybeSingle();
   return Boolean(row);
 }
 async function familyProfiles(phone: string) {
@@ -121,7 +122,7 @@ async function portalInvestigations(portalToken: string) {
       storagePath = decodeURIComponent(match[1]);
     }
     if (storagePath.split("/").includes("..")) throw new Error("Invalid investigation file path");
-    const { data, error: signError } = await admin.storage.from("patient-media").createSignedUrl(storagePath, 1800);
+    const { data, error: signError } = await admin.storage.from("patient-media").createSignedUrl(storagePath, 300);
     if (signError || !data?.signedUrl) throw new Error("Could not open shared investigation file");
     return data.signedUrl;
   };

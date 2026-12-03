@@ -1,3 +1,4 @@
+import { escapeLikePattern } from "../_shared/staff-auth.ts";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { z } from "npm:zod@3";
@@ -31,7 +32,7 @@ async function requireStaff(req: Request): Promise<string | null> {
   const { data } = await admin.auth.getUser(token);
   const email = data?.user?.email?.toLowerCase();
   if (!email) return null;
-  const { data: staff } = await admin.from("admin_phones").select("id").ilike("email", email).maybeSingle();
+  const { data: staff } = await admin.from("admin_phones").select("id").ilike("email", escapeLikePattern(email.toLowerCase())).maybeSingle();
   return staff ? email : null;
 }
 
@@ -49,7 +50,17 @@ function isCron(req: Request): boolean {
 /** Resolves the patient list for a campaign audience. */
 async function buildAudience(audience: string, manualPhones?: string[]) {
   if (audience === "manual") {
-    return (manualPhones ?? []).map((p) => ({ id: null as string | null, name: null as string | null, phone: last10(p) }));
+    // Manual lists are limited to registered patients who have not opted out.
+    const wanted = new Set((manualPhones ?? []).map((p) => last10(p)).filter((p) => p.length === 10));
+    if (!wanted.size) return [];
+    const { data: known } = await admin.from("patients").select("id, name, phone").eq("whatsapp_opt_out", false);
+    const seen = new Set<string>();
+    return (known ?? []).filter((p) => {
+      const digits = last10(p.phone);
+      if (!wanted.has(digits) || seen.has(digits)) return false;
+      seen.add(digits);
+      return true;
+    }).map((p) => ({ id: p.id as string | null, name: p.name as string | null, phone: last10(p.phone) }));
   }
 
   const { data: patients } = await admin

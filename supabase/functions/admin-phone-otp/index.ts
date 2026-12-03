@@ -68,7 +68,7 @@ Deno.serve(async (req) => {
         return jsonResponse({ error: "Too many requests. Try again in 15 minutes." }, 429);
       }
 
-      const otp = String(Math.floor(100000 + Math.random() * 900000));
+      const otp = (() => { const b = new Uint32Array(1); const lim = Math.floor(0xffffffff / 900000) * 900000; do { crypto.getRandomValues(b); } while (b[0] >= lim); return String(100000 + (b[0] % 900000)); })();
       const code_hash = await hashCode(otp);
       const expires_at = new Date(Date.now() + 5 * 60 * 1000).toISOString();
 

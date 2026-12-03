@@ -22,3 +22,7 @@
 - Video Tamil translation and voice-over run in the staff-only video-tamil function (AI Gateway SDK for text, ElevenLabs connector for speech); the player mutes the original track and syncs the Tamil audio, because API keys must stay server-side.
 - Patients self-link a verified email to an existing phone record only when that record has no email and name plus date of birth match, with one generic mismatch reply; staff edit anything else, because the phone-OTP channel may be unavailable and records must not be claimable by phone alone.
 - Public website services, homepage content, custom sections and pages use staff-editable website content tables with published-only visitor reads; static service content remains the fallback so a content-fetch failure cannot blank the site.
+- Printed documents built with document.write use the `html` tag from src/lib/html-escape.ts, because stored patient and invoice text must never execute in the staff browser.
+- Edge-function staff checks escape LIKE wildcards in the verified email (_shared/staff-auth.ts), and check-admin only reports on the signed-in caller, so staff status can neither be spoofed nor probed.
+- Patient email self-linking also requires a WhatsApp code for the registered phone, and phone sign-in replies identically for unregistered numbers, so personal details alone never grant record access.
+- Unused legacy notification/smoke-test functions were removed; appointment notifications go only through appointment-notification with service or staff auth.

@@ -12,6 +12,31 @@ async function hashCode(code: string): Promise<string> {
   return Array.from(new Uint8Array(hash)).map(b => b.toString(16).padStart(2, "0")).join("");
 }
 
+/** Cryptographically secure six-digit one-time code. */
+function secureOtp(): string {
+  const buf = new Uint32Array(1);
+  const limit = Math.floor(0xffffffff / 900000) * 900000;
+  do { crypto.getRandomValues(buf); } while (buf[0] >= limit);
+  return String(100000 + (buf[0] % 900000));
+}
+
+/** Checks and consumes the newest unexpired sign-in code for a phone. */
+async function consumePhoneCode(supabase: any, phone: string, code: string): Promise<boolean> {
+  if (!/^\d{6}$/.test(code)) return false;
+  const code_hash = await hashCode(code);
+  const { data: otps } = await supabase
+    .from("portal_otp_codes").select("*").eq("phone", phone)
+    .is("consumed_at", null).is("pending_registration", null).gte("expires_at", new Date().toISOString())
+    .order("created_at", { ascending: false }).limit(1);
+  const otp = otps?.[0];
+  if (!otp || (otp.attempts ?? 0) >= 5 || otp.code_hash !== code_hash) {
+    if (otp) await supabase.from("portal_otp_codes").update({ attempts: (otp.attempts ?? 0) + 1 }).eq("id", otp.id);
+    return false;
+  }
+  await supabase.from("portal_otp_codes").update({ consumed_at: new Date().toISOString() }).eq("id", otp.id);
+  return true;
+}
+
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
@@ -70,6 +95,8 @@ serve(async (req) => {
       if (!validPhone(phone)) return json({ error: "Enter your registered 10-digit phone number" }, 400);
       if (!validName(name)) return json({ error: "Enter the patient name as registered" }, 400);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(dob)) return json({ error: "Enter the date of birth" }, 400);
+      // Possession of the registered phone is required: name and date of birth alone are guessable.
+      if (!await consumePhoneCode(supabase, phone, String(body.code || ""))) return json({ error: "Enter the valid code sent to your registered WhatsApp number." }, 401);
       const { data: taken } = await supabase.from("patients").select("id").ilike("email", verifiedEmail.replace(/[%_]/g, "\\$&")).limit(1);
       if (taken?.length) return json({ error: "This email is already linked. Please sign in again." }, 409);
       const { data: rows, error } = await supabase.from("patients").select("id, name, email, date_of_birth").eq("phone", phone).limit(20);
@@ -98,12 +125,9 @@ serve(async (req) => {
       if (email && !validEmail(email)) return json({ error: "Invalid email address" }, 400);
 
       // Duplicate check
-      const { data: existing } = await supabase
-        .from("patients")
-        .select("id, phone, email")
-        .or(`phone.eq.${phone}${email ? `,email.eq.${email}` : ""}`)
-        .limit(1);
-      if (existing && existing.length > 0) {
+      const { data: byPhone } = await supabase.from("patients").select("id").eq("phone", phone).limit(1);
+      const { data: byEmail } = email ? await supabase.from("patients").select("id").eq("email", email).limit(1) : { data: [] };
+      if (byPhone?.length || byEmail?.length) {
         return json({ error: "An account already exists with this phone or email. Please sign in instead.", already_exists: true }, 409);
       }
 
@@ -116,7 +140,7 @@ serve(async (req) => {
         .gte("created_at", fifteenMinAgo);
       if ((count ?? 0) >= 3) return json({ error: "Too many requests. Try again in 15 minutes." }, 429);
 
-      const otp = String(Math.floor(100000 + Math.random() * 900000));
+      const otp = secureOtp();
       const code_hash = await hashCode(otp);
       const expires_at = new Date(Date.now() + 5 * 60 * 1000).toISOString();
       const pending = { name, phone, email, dob, gender };
@@ -206,12 +230,9 @@ serve(async (req) => {
       if (!validEmail(email)) return json({ error: "Invalid email address" }, 400);
       if (email !== sessionEmail) return json({ error: "Email does not match verified session" }, 403);
 
-      const { data: existing } = await supabase
-        .from("patients")
-        .select("id")
-        .or(`phone.eq.${phone},email.eq.${email}`)
-        .limit(1);
-      if (existing && existing.length > 0) {
+      const { data: byPhone } = await supabase.from("patients").select("id").eq("phone", phone).limit(1);
+      const { data: byEmail } = await supabase.from("patients").select("id").eq("email", email).limit(1);
+      if (byPhone?.length || byEmail?.length) {
         return json({ error: "An account already exists. Please sign in.", already_exists: true }, 409);
       }
 
@@ -230,7 +251,8 @@ serve(async (req) => {
     if (action === "send") {
       const { data: registered } = await supabase
         .from("patients").select("id").eq("phone", phone).limit(1);
-      if (!registered?.length) return json({ error: "Phone number not registered. Please register or book an appointment first." }, 404);
+      // Same reply whether or not the number is registered, so the endpoint cannot reveal patients.
+      if (!registered?.length) return json({ ok: true, message: "If this number is registered, a code has been sent on WhatsApp." });
 
       const fifteenMinAgo = new Date(Date.now() - 15 * 60 * 1000).toISOString();
       const { count } = await supabase
@@ -238,7 +260,7 @@ serve(async (req) => {
         .eq("phone", phone).gte("created_at", fifteenMinAgo);
       if ((count ?? 0) >= 3) return json({ error: "Too many requests. Try again in 15 minutes." }, 429);
 
-      const otp = String(Math.floor(100000 + Math.random() * 900000));
+      const otp = secureOtp();
       const code_hash = await hashCode(otp);
       const expires_at = new Date(Date.now() + 5 * 60 * 1000).toISOString();
       const sendResult = await sendWhatsApp(phone, otp);
@@ -257,18 +279,9 @@ serve(async (req) => {
       const code = String(body.code || "");
       if (!/^\d{6}$/.test(code)) return json({ error: "Invalid code format" }, 400);
 
-      const code_hash = await hashCode(code);
-      const { data: otps } = await supabase
-        .from("portal_otp_codes").select("*").eq("phone", phone)
-        .is("consumed_at", null).gte("expires_at", new Date().toISOString())
-        .order("created_at", { ascending: false }).limit(1);
-
-      const otp = otps?.[0];
-      if (!otp || (otp.attempts ?? 0) >= 5 || otp.code_hash !== code_hash) {
-        if (otp) await supabase.from("portal_otp_codes").update({ attempts: (otp.attempts ?? 0) + 1 }).eq("id", otp.id);
-        return json({ error: "Invalid or expired code" }, 401);
-      }
-      await supabase.from("portal_otp_codes").update({ consumed_at: new Date().toISOString() }).eq("id", otp.id);
+      if (!await consumePhoneCode(supabase, phone, code)) return json({ error: "Invalid or expired code" }, 401);
+      const { data: registered } = await supabase.from("patients").select("id").eq("phone", phone).limit(1);
+      if (!registered?.length) return json({ error: "Invalid or expired code" }, 401);
 
       return json({ ok: true, ...await issuePortalSession(phone, SERVICE_KEY) });
     }

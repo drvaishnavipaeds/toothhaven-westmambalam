@@ -61,6 +61,8 @@ const PatientPortalContent = () => {
   const [linkPhone, setLinkPhone] = useState("");
   const [linkDob, setLinkDob] = useState("");
   const [linking, setLinking] = useState(false);
+  const [linkCode, setLinkCode] = useState("");
+  const [linkCodeSent, setLinkCodeSent] = useState(false);
   const [sending, setSending] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
@@ -258,7 +260,7 @@ const PatientPortalContent = () => {
         if (unavailable) setMethod("email");
         return;
       }
-      toast.success(lang === "en" ? "OTP sent via WhatsApp" : "OTP WhatsApp மூலம் அனுப்பப்பட்டது");
+      toast.success(lang === "en" ? "If this number is registered, a code has been sent on WhatsApp." : "இந்த எண் பதிவு செய்யப்பட்டிருந்தால், WhatsApp-இல் குறியீடு அனுப்பப்பட்டது.");
       setStep("otp");
     } else {
       const e = email.trim().toLowerCase();
@@ -278,15 +280,32 @@ const PatientPortalContent = () => {
     }
   };
 
+  const sendLinkCode = async () => {
+    if (!/^\d{10}$/.test(linkPhone.trim())) {
+      toast.error(lang === "en" ? "Enter your registered 10-digit phone number" : "பதிவு செய்த 10 இலக்க எண்ணை உள்ளிடவும்");
+      return;
+    }
+    setLinking(true);
+    const { data, error } = await supabase.functions.invoke("portal-otp", { body: { action: "send", phone: linkPhone.trim() } });
+    setLinking(false);
+    if (error || data?.error) {
+      const detail = await functionErrorBody(error);
+      toast.error(data?.error || (typeof detail?.error === "string" ? detail.error : (lang === "en" ? "Could not send the code. Please call 8925166149." : "குறியீட்டை அனுப்ப முடியவில்லை. 8925166149 அழைக்கவும்.")));
+      return;
+    }
+    setLinkCodeSent(true);
+    toast.success(lang === "en" ? "If this number is registered, a code was sent on WhatsApp." : "இந்த எண் பதிவு செய்யப்பட்டிருந்தால், WhatsApp-இல் குறியீடு அனுப்பப்பட்டது.");
+  };
+
   const linkEmail = async () => {
-    if (!/^\d{10}$/.test(linkPhone.trim()) || linkName.trim().length < 2 || !linkDob) {
+    if (!/^\d{10}$/.test(linkPhone.trim()) || linkName.trim().length < 2 || !linkDob || !/^\d{6}$/.test(linkCode.trim())) {
       toast.error(lang === "en" ? "Enter your registered phone, name and date of birth" : "பதிவு செய்த எண், பெயர், பிறந்த தேதியை உள்ளிடவும்");
       return;
     }
     setLinking(true);
     const { data, error } = await supabase.functions.invoke("portal-otp", {
       headers: { Authorization: `Bearer ${linkToken}` },
-      body: { action: "link_email", phone: linkPhone.trim(), name: linkName.trim(), dob: linkDob },
+      body: { action: "link_email", phone: linkPhone.trim(), name: linkName.trim(), dob: linkDob, code: linkCode.trim() },
     });
     setLinking(false);
     if (error || data?.error || !data?.token) {
@@ -761,6 +780,12 @@ const PatientPortalContent = () => {
                   <label className="block text-xs text-muted-foreground">{lang === "en" ? "Date of birth" : "பிறந்த தேதி"}
                     <input aria-label="Date of birth" type="date" value={linkDob} onChange={(e) => setLinkDob(e.target.value)} className="mt-1 w-full px-4 py-3 rounded-lg border border-input bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-ring" />
                   </label>
+                  <div className="flex gap-2">
+                    <input aria-label="WhatsApp code" inputMode="numeric" maxLength={6} placeholder={lang === "en" ? "6-digit WhatsApp code" : "6 இலக்க WhatsApp குறியீடு"} value={linkCode} onChange={(e) => setLinkCode(e.target.value.replace(/\D/g, ""))} className="min-w-0 flex-1 px-4 py-3 rounded-lg border border-input bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-ring" />
+                    <button type="button" onClick={sendLinkCode} disabled={linking} className="shrink-0 px-4 py-3 rounded-lg border border-primary text-primary font-semibold disabled:opacity-50">
+                      {linkCodeSent ? (lang === "en" ? "Resend" : "மீண்டும்") : (lang === "en" ? "Send code" : "குறியீடு அனுப்பு")}
+                    </button>
+                  </div>
                   <button onClick={linkEmail} disabled={linking} className="w-full bg-gradient-primary text-primary-foreground px-5 py-3 rounded-lg font-semibold hover:opacity-90 disabled:opacity-50">
                     {linking ? "..." : (lang === "en" ? "Link and sign in" : "இணைத்து உள்நுழை")}
                   </button>

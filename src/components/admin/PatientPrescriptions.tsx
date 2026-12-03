@@ -1,3 +1,4 @@
+import { html } from "@/lib/html-escape";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -112,21 +113,21 @@ const PatientPrescriptions = ({ patientId, patientName, patientPhone }: { patien
     const w = window.open("", "_blank");
     if (!w) return;
     const drugs = (r.drugs ?? []).map((d: Drug, i: number) =>
-      `<tr><td>${i + 1}</td><td>${d.name}</td><td>${d.dose}</td><td>${d.frequency}</td><td>${d.duration}</td></tr>`
-    ).join("");
-    w.document.write(`
+      html`<tr><td>${i + 1}</td><td>${d.name}</td><td>${d.dose}</td><td>${d.frequency}</td><td>${d.duration}</td></tr>`
+    );
+    w.document.write(String(html`
       <html><head><meta charset="utf-8"><title>Rx ${patientName}</title>
       <style>body{font-family:sans-serif;padding:24px;color:#111}h1{margin:0}table{width:100%;border-collapse:collapse;margin-top:16px}th,td{border:1px solid #ddd;padding:8px;text-align:left}.header{display:flex;justify-content:space-between;border-bottom:2px solid #0f766e;padding-bottom:8px;margin-bottom:16px}</style>
       </head><body>
       <div class="header"><div><h1>Tooth Haven Advanced Dental Care</h1><p>West Mambalam, Chennai · +91 89251 66149</p></div><div><strong>${r.doctor_name ?? "Dr. Karthik Srinivasan, BDS"}</strong></div></div>
       <p><strong>Patient:</strong> ${patientName} · <strong>Phone:</strong> ${patientPhone}</p>
-      <p><strong>Date:</strong> ${r.prescribed_date} · <strong>Diagnosis:</strong> ${r.diagnosis ?? ""}${r.treatment_name ? ` · <strong>Treatment:</strong> ${r.treatment_name}` : ""}${r.tooth_number ? ` · <strong>Tooth:</strong> ${r.tooth_number}` : ""}</p>
+      <p><strong>Date:</strong> ${r.prescribed_date} · <strong>Diagnosis:</strong> ${r.diagnosis ?? ""}${r.treatment_name ? html` · <strong>Treatment:</strong> ${r.treatment_name}` : ""}${r.tooth_number ? html` · <strong>Tooth:</strong> ${r.tooth_number}` : ""}</p>
       <table><thead><tr><th>#</th><th>Drug</th><th>Dose</th><th>Frequency</th><th>Duration</th></tr></thead><tbody>${drugs}</tbody></table>
-      ${r.instructions_en ? `<h3 style="margin-top:20px;margin-bottom:4px">Instructions</h3><p style="white-space:pre-wrap;margin:0">${r.instructions_en}</p>` : ""}
-      ${r.instructions_ta ? `<h3 style="margin-top:16px;margin-bottom:4px">அறிவுரைகள்</h3><p style="white-space:pre-wrap;margin:0">${r.instructions_ta}</p>` : ""}
+      ${r.instructions_en ? html`<h3 style="margin-top:20px;margin-bottom:4px">Instructions</h3><p style="white-space:pre-wrap;margin:0">${r.instructions_en}</p>` : ""}
+      ${r.instructions_ta ? html`<h3 style="margin-top:16px;margin-bottom:4px">அறிவுரைகள்</h3><p style="white-space:pre-wrap;margin:0">${r.instructions_ta}</p>` : ""}
       <p style="margin-top:24px">${r.notes ?? ""}</p>
       <p style="margin-top:64px;text-align:right">Signature</p>
-      </body></html>`);
+      </body></html>`));
     w.document.close();
     w.print();
   };

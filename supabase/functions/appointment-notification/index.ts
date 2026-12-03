@@ -1,3 +1,4 @@
+import { escapeLikePattern } from "../_shared/staff-auth.ts";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { z } from "npm:zod@3";
@@ -101,7 +102,7 @@ async function isStaff(req: Request): Promise<boolean> {
   const { data } = await admin.auth.getUser(token);
   const email = data.user?.email?.toLowerCase();
   if (!email) return false;
-  const { data: staff } = await admin.from("admin_phones").select("id").ilike("email", email).maybeSingle();
+  const { data: staff } = await admin.from("admin_phones").select("id").ilike("email", escapeLikePattern(email.toLowerCase())).maybeSingle();
   return Boolean(staff);
 }
 
@@ -323,6 +324,8 @@ Deno.serve(async (req) => {
       }
       return json({ ok: results.every((result) => result.ok), results });
     }
+    // Every appointment event is sent only by the workflow (service key) or signed-in staff.
+    if (!isServiceRequest(req) && !await isStaff(req)) return json({ error: "Only clinic staff can send appointment updates" }, 403);
     const parsed = eventSchema.safeParse(raw);
     if (!parsed.success) return json({ error: parsed.error.flatten().fieldErrors }, 400);
     const input = parsed.data;
@@ -336,8 +339,6 @@ Deno.serve(async (req) => {
     if (input.event === "request") {
       const age = Date.now() - new Date(appt.created_at).getTime();
       if (appt.status !== "pending" || age > 10 * 60 * 1000) return json({ error: "Request notification is no longer available" }, 403);
-    } else if (!isServiceRequest(req) && !await isStaff(req)) {
-      return json({ error: "Only clinic staff can send this appointment update" }, 403);
     }
 
     if (input.event === "confirmation" && !["confirmed", "rescheduled"].includes(appt.status)) return json({ error: "Appointment is not confirmed" }, 409);

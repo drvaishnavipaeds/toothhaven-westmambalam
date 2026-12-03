@@ -1,3 +1,4 @@
+import { escapeLikePattern } from "../_shared/staff-auth.ts";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { generateText } from "npm:ai@5";
@@ -85,7 +86,7 @@ Deno.serve(async (req) => {
     const email = userRes?.user?.email?.toLowerCase();
     if (!email) return json({ error: "Not authenticated" }, 401);
     const { data: staffRow } = await admin
-      .from("admin_phones").select("id").ilike("email", email).maybeSingle();
+      .from("admin_phones").select("id").ilike("email", escapeLikePattern(email.toLowerCase())).maybeSingle();
     if (!staffRow) return json({ error: "Not authorized" }, 403);
 
     const parsed = bodySchema.safeParse(await req.json());

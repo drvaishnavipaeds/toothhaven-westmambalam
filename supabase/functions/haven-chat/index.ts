@@ -105,13 +105,41 @@ async function runTool(name: string, args: any, supabase: any) {
   return { error: "Unknown tool" };
 }
 
+// Public chat: only plain user/assistant turns are accepted, bounded in count and size,
+// and each caller address is limited per minute so the paid AI cannot be drained cheaply.
+const MAX_TURNS = 12;
+const MAX_CHARS = 1000;
+const WINDOW_MS = 60_000;
+const MAX_PER_WINDOW = 10;
+const hits = new Map<string, number[]>();
+function rateLimited(req: Request): boolean {
+  const ip = (req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || req.headers.get("cf-connecting-ip") || "unknown";
+  const now = Date.now();
+  const recent = (hits.get(ip) ?? []).filter((t) => now - t < WINDOW_MS);
+  recent.push(now);
+  hits.set(ip, recent);
+  if (hits.size > 5000) for (const [k, v] of hits) if (!v.some((t) => now - t < WINDOW_MS)) hits.delete(k);
+  return recent.length > MAX_PER_WINDOW;
+}
+function cleanMessages(input: unknown): { role: "user" | "assistant"; content: string }[] | null {
+  if (!Array.isArray(input) || input.length === 0) return null;
+  const out = input.slice(-MAX_TURNS).filter((m: any) => (m?.role === "user" || m?.role === "assistant") && typeof m?.content === "string" && m.content.trim())
+    .map((m: any) => ({ role: m.role, content: String(m.content).slice(0, MAX_CHARS) }));
+  return out.length && out[out.length - 1].role === "user" ? out : null;
+}
+
 serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }
 
   try {
-    const { messages, lang } = await req.json();
+    if (req.method !== "POST") return new Response(JSON.stringify({ error: "Method not allowed" }), { status: 405, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    if (rateLimited(req)) return new Response(JSON.stringify({ error: "Too many messages. Please wait a minute and try again." }), { status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    const payload = await req.json().catch(() => ({}));
+    const lang = payload?.lang === "ta" ? "ta" : "en";
+    const messages = cleanMessages(payload?.messages);
+    if (!messages) return new Response(JSON.stringify({ error: "Please send a message." }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
     const last = Array.isArray(messages) ? messages[messages.length - 1] : null;
     if (typeof last?.content === "string" && isBookingIntent(last.content)) {
       return new Response(JSON.stringify({ booking: true, content: lang === "ta" ? "முன்பதிவு பொத்தானில் கணக்கை சரிபார்த்து நேரத்தை தேர்ந்தெடுக்கவும். மருத்துவரின் உறுதி தேவை." : "Use Book an appointment in this chat to verify your account and choose an available time. Your request still needs clinic confirmation." }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
@@ -172,7 +200,7 @@ serve(async (req) => {
     });
   } catch (e) {
     console.error("chat error:", e);
-    return new Response(JSON.stringify({ error: e instanceof Error ? e.message : "Unknown error" }), {
+    return new Response(JSON.stringify({ error: "Chat is temporarily unavailable." }), {
       status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   }

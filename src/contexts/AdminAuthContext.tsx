@@ -43,6 +43,7 @@ export const AdminAuthProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   // De-duplicates concurrent/repeat admin checks for the same identifier.
   const inflight = React.useRef<Map<string, Promise<boolean>>>(new Map());
 
+  // check-admin verifies the signed-in caller's own identity; nothing in the body is trusted.
   const checkIdentifier = (payload: { phone?: string; email?: string }) => {
     const key = payload.phone ? `p:${payload.phone}` : `e:${payload.email}`;
     const cached = readCache(key);
@@ -50,7 +51,7 @@ export const AdminAuthProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const existing = inflight.current.get(key);
     if (existing) return existing;
     const req = supabase.functions
-      .invoke("check-admin", { body: payload })
+      .invoke("check-admin", { body: {} })
       .then(({ data, error }) => {
         const ok = !error && !!data?.authorized;
         // Only cache positive results: a transient failure must not lock the user out.
@@ -162,8 +163,6 @@ export const AdminAuthProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
 
   const sendEmailOtp = async (email: string) => {
-    const admin = await checkAdminByEmail(email);
-    if (!admin) return { error: "This email is not authorized as admin." };
     const { error } = await supabase.auth.signInWithOtp({
       email,
       options: { shouldCreateUser: true },
@@ -175,12 +174,14 @@ export const AdminAuthProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const verifyEmailOtp = async (email: string, token: string) => {
     const { error } = await supabase.auth.verifyOtp({ email, token, type: "email" });
     if (error) return { error: error.message };
+    if (!await checkAdminByEmail(email)) {
+      await supabase.auth.signOut();
+      return { error: "This email is not authorized as admin." };
+    }
     return { error: null };
   };
 
   const sendPasswordReset = async (email: string) => {
-    const admin = await checkAdminByEmail(email);
-    if (!admin) return { error: "This email is not authorized as admin." };
     const { error } = await supabase.auth.resetPasswordForEmail(email, {
       redirectTo: `${window.location.origin}/reset-password`,
     });

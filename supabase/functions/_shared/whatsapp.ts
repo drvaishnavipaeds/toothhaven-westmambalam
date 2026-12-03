@@ -265,7 +265,7 @@ export async function listApprovedTemplates(force = false, includeUnapproved = f
 /** Sends the configured approved authentication template with the OTP in its body. */
 export async function sendOtpTemplate(phone: string, code: string): Promise<SendResult> {
   if (!isConfigured()) {
-    console.log("WhatsApp not configured; OTP suppressed for", last10(phone));
+    console.log("WhatsApp not configured; OTP suppressed");
     return { ok: false, error: "WhatsApp is not configured.", configurationRequired: true };
   }
 
@@ -305,6 +305,17 @@ export async function isWindowOpen(admin: any, phone: string): Promise<boolean> 
     .ilike("phone", `%${last10(phone)}`)
     .gte("created_at", since);
   return (count ?? 0) > 0;
+}
+
+/** True when the number belongs to a registered patient or has messaged the clinic before. */
+export async function isKnownContact(admin: any, phone: string): Promise<boolean> {
+  const digits = last10(phone);
+  if (digits.length !== 10) return false;
+  const { data: patient } = await admin.from("patients").select("id").ilike("phone", `%${digits}`).limit(1);
+  if (patient?.length) return true;
+  const { data: inbound } = await admin.from("whatsapp_messages").select("id")
+    .eq("direction", "inbound").ilike("phone", `%${digits}`).limit(1);
+  return Boolean(inbound?.length);
 }
 
 export async function findPatientId(admin: any, phone: string): Promise<string | null> {

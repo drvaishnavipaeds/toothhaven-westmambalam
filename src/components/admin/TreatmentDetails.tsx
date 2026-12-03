@@ -1,3 +1,4 @@
+import { html } from "@/lib/html-escape";
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Plus, Search, Printer, Trash2, ChevronDown, ChevronRight, Stethoscope } from "lucide-react";
@@ -112,17 +113,17 @@ const TreatmentDetails = ({ patientId, patientName }: { patientId: string; patie
   };
 
   const printSummary = () => {
-    const rows = filtered.map(t => `
+    const rows = filtered.map(t => html`
       <tr>
         <td>${t.treatment_name}</td>
         <td>${t.tooth_number || "-"}</td>
         <td>${t.status}</td>
         <td>${t.treatment_date || "-"}</td>
         <td style="text-align:right">${t.cost ? money(Number(t.cost)) : "-"}</td>
-      </tr>`).join("");
+      </tr>`);
     const w = window.open("", "_blank");
     if (!w) return;
-    w.document.write(`<html><head><title>Treatment summary - ${patientName}</title>
+    w.document.write(String(html`<html><head><title>Treatment summary - ${patientName}</title>
       <style>body{font-family:system-ui,sans-serif;padding:24px;color:#0f172a}
       h1{font-size:18px;margin:0 0 4px}p{margin:0 0 16px;color:#475569;font-size:12px}
       table{width:100%;border-collapse:collapse;font-size:12px}
@@ -130,7 +131,7 @@ const TreatmentDetails = ({ patientId, patientName }: { patientId: string; patie
       th{background:#f1f5f9}</style></head><body>
       <h1>Treatment summary</h1><p>${patientName}</p>
       <table><thead><tr><th>Treatment</th><th>Tooth</th><th>Status</th><th>Date</th><th style="text-align:right">Cost</th></tr></thead>
-      <tbody>${rows}</tbody></table></body></html>`);
+      <tbody>${rows}</tbody></table></body></html>`));
     w.document.close();
     w.print();
   };
