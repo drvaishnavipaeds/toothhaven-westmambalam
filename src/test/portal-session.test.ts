@@ -7,7 +7,7 @@ describe("verified patient sessions", () => {
   it("uses one valid session format for all portal actions", async () => {
     const session = await issuePortalSession("9000000000", secret, now);
     expect(await verifyPortalSession(session.token, secret, now)).toBe(session.phone);
-    expect(session.expiresAt).toBe(now + 1800000);
+    expect(session.expiresAt).toBe(now + 30 * 24 * 60 * 60 * 1000);
   });
   it("rejects expired sessions and a different signing key", async () => {
     const session = await issuePortalSession("9000000000", secret, now);
