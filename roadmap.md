@@ -68,3 +68,7 @@
 - [ ] Enable live updates for appointment/message counters (blocked: backend paused)
 - [ ] Closed-app push alerts need a web-push service (not set up)
 - [ ] Send welcome message th_patient_welcome_v1 to all patients via Campaigns (waiting: Meta approval, submitted 29 Oct 2026)
+
+## Security follow-up (waiting on Lovable Cloud being resumed — out of credits)
+- Deploy the updated sign-in, chat, messaging, campaign and email functions.
+- Database rules: pay/invoice fields protected from self-edits; former owners lose staff and admin-contact access; tidy homepage read rule.
